@@ -1,0 +1,6 @@
+{
+  "name": "Business Spreadsheet Lab",
+  "description": "Weekly Excel template delivery, instructor lesson notes, and student progress LMS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

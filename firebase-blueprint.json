@@ -1,0 +1,341 @@
+{
+  "entities": {
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Authorized student enrollment record managed by course administrators.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Lowercase verified Google email address of the enrolled student.",
+          "minLength": 5,
+          "maxLength": 200,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Full name of the enrolled student.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "cohort": {
+          "type": "string",
+          "description": "Cohort or term identifier for the student.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "description": "Whether enrollment is currently active or revoked.",
+          "enum": ["active", "revoked"]
+        },
+        "enrolledBy": {
+          "type": "string",
+          "description": "UID of the administrator who created the enrollment.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when enrollment was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when enrollment was last updated."
+        }
+      },
+      "required": ["email", "studentName", "cohort", "status", "enrolledBy", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile linked to an enrollment or admin role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Lowercase Google account email address.",
+          "minLength": 5,
+          "maxLength": 200,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google profile or roster.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile avatar URL.",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "description": "User access role within Business Spreadsheet Lab.",
+          "enum": ["student", "admin"]
+        },
+        "enrollmentId": {
+          "type": "string",
+          "description": "Reference to the active enrollment document ID for students.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicit administrator privilege document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID of the administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address of the administrator.",
+          "minLength": 5,
+          "maxLength": 200,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID of the admin who granted access.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "addedBy", "createdAt"]
+    },
+    "WeekModule": {
+      "title": "WeekModule",
+      "description": "Weekly spreadsheet template metadata and instructor lesson note.",
+      "type": "object",
+      "properties": {
+        "weekNumber": {
+          "type": "integer",
+          "description": "Sequential week number in the course curriculum."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the weekly template module.",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed summary of the spreadsheet assignment and objectives.",
+          "minLength": 2,
+          "maxLength": 2000
+        },
+        "lessonNote": {
+          "type": "string",
+          "description": "Instructor short lesson note for the week.",
+          "maxLength": 6000
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Original Excel file name for download.",
+          "minLength": 3,
+          "maxLength": 240
+        },
+        "fileSize": {
+          "type": "integer",
+          "description": "File size in bytes."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type of the Excel workbook.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "sheetNames": {
+          "type": "array",
+          "description": "Ordered list of worksheet tab names detected in the Excel workbook."
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Number of binary file chunk documents stored in subcollection."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the week is released to enrolled students."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the administrator who uploaded the module.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when module was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when module was updated."
+        }
+      },
+      "required": [
+        "weekNumber",
+        "title",
+        "description",
+        "lessonNote",
+        "fileName",
+        "fileSize",
+        "mimeType",
+        "sheetNames",
+        "chunkCount",
+        "isPublished",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FileChunk": {
+      "title": "FileChunk",
+      "description": "Base64 binary chunk of an uploaded Excel workbook.",
+      "type": "object",
+      "properties": {
+        "weekId": {
+          "type": "string",
+          "description": "Parent week module document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the file chunk."
+        },
+        "data": {
+          "type": "string",
+          "description": "Base64-encoded slice of the Excel workbook.",
+          "minLength": 1,
+          "maxLength": 700000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when chunk was written."
+        }
+      },
+      "required": ["weekId", "chunkIndex", "data", "createdAt"]
+    },
+    "StudentProgress": {
+      "title": "StudentProgress",
+      "description": "Per-week student download and completion progress record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the student owning this progress record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weekId": {
+          "type": "string",
+          "description": "Week module ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Completion state for this week's template.",
+          "enum": ["not_started", "in_progress", "completed"]
+        },
+        "downloadCount": {
+          "type": "integer",
+          "description": "Total number of times the student downloaded the template."
+        },
+        "personalNote": {
+          "type": "string",
+          "description": "Optional study note saved by the student.",
+          "maxLength": 2000
+        },
+        "downloadedAt": {
+          "type": "string",
+          "description": "ISO timestamp of most recent download.",
+          "maxLength": 64
+        },
+        "completedAt": {
+          "type": "string",
+          "description": "ISO timestamp when student marked the week completed.",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when progress record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when progress record was last updated."
+        }
+      },
+      "required": ["userId", "weekId", "status", "downloadCount", "personalNote", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Admin-managed student enrollment roster."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles with verified enrollment links."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized instructor administrator records."
+    },
+    "/weeks/{weekId}": {
+      "schema": { "$ref": "#/entities/WeekModule" },
+      "description": "Weekly Excel template metadata and lesson notes."
+    },
+    "/weeks/{weekId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/FileChunk" },
+      "description": "Binary file chunks for weekly Excel templates."
+    },
+    "/users/{userId}/progress/{weekId}": {
+      "schema": { "$ref": "#/entities/StudentProgress" },
+      "description": "Student progress and download history per week."
+    }
+  }
+}

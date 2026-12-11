@@ -1,0 +1,389 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email.lower() == 'benjamineadeoye@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isEnrolledStudent() {
+      return isEmailVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.enrollmentId is string &&
+        isValidId(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.enrollmentId) &&
+        exists(/databases/$(database)/documents/enrollments/$(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.enrollmentId)) &&
+        get(/databases/$(database)/documents/enrollments/$(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.enrollmentId)).data.status == 'active' &&
+        get(/databases/$(database)/documents/enrollments/$(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.enrollmentId)).data.email == request.auth.token.email.lower();
+    }
+
+    // --- Validation Blueprints ---
+    function isValidEmailString(val) {
+      return val is string &&
+        val.size() >= 5 &&
+        val.size() <= 200 &&
+        val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidEnrollment(data) {
+      return data.keys().hasAll(['email', 'studentName', 'cohort', 'status', 'enrolledBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'studentName', 'cohort', 'status', 'enrolledBy', 'createdAt', 'updatedAt']) &&
+        isValidEmailString(data.email) &&
+        data.email == data.email.lower() &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.cohort is string && data.cohort.size() >= 1 && data.cohort.size() <= 80 &&
+        data.status in ['active', 'revoked'] &&
+        isValidId(data.enrolledBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'enrollmentId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidEmailString(data.email) &&
+        data.email == data.email.lower() &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        data.role in ['student', 'admin'] &&
+        (!('enrollmentId' in data) || isValidId(data.enrollmentId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'addedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidEmailString(data.email) &&
+        data.email == data.email.lower() &&
+        isValidId(data.addedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSheetNames(names) {
+      return names is list &&
+        names.size() >= 1 &&
+        names.size() <= 25 &&
+        names[0] is string &&
+        names[0].size() >= 1 &&
+        names[0].size() <= 80;
+    }
+
+    function isValidWeekModule(data) {
+      return data.keys().hasAll([
+          'weekNumber', 'title', 'description', 'lessonNote',
+          'fileName', 'fileSize', 'mimeType', 'sheetNames',
+          'chunkCount', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'weekNumber', 'title', 'description', 'lessonNote',
+          'fileName', 'fileSize', 'mimeType', 'sheetNames',
+          'chunkCount', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.weekNumber is int && data.weekNumber >= 1 && data.weekNumber <= 104 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() >= 2 && data.description.size() <= 2000 &&
+        data.lessonNote is string && data.lessonNote.size() <= 6000 &&
+        data.fileName is string && data.fileName.size() >= 3 && data.fileName.size() <= 240 &&
+        data.fileSize is int && data.fileSize >= 1 && data.fileSize <= 5242880 &&
+        data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 160 &&
+        isValidSheetNames(data.sheetNames) &&
+        data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 12 &&
+        data.isPublished is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFileChunk(data) {
+      return data.keys().hasAll(['weekId', 'chunkIndex', 'data', 'createdAt']) &&
+        data.keys().hasOnly(['weekId', 'chunkIndex', 'data', 'createdAt']) &&
+        isValidId(data.weekId) &&
+        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 11 &&
+        data.data is string && data.data.size() >= 1 && data.data.size() <= 700000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStudentProgress(data) {
+      return data.keys().hasAll(['userId', 'weekId', 'status', 'downloadCount', 'personalNote', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'weekId', 'status', 'downloadCount', 'personalNote', 'downloadedAt', 'completedAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        isValidId(data.weekId) &&
+        data.status in ['not_started', 'in_progress', 'completed'] &&
+        data.downloadCount is int && data.downloadCount >= 0 && data.downloadCount <= 1000 &&
+        data.personalNote is string && data.personalNote.size() <= 2000 &&
+        (!('downloadedAt' in data) || (data.downloadedAt is string && data.downloadedAt.size() <= 64)) &&
+        (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 64)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: enrollments ---
+    match /enrollments/{enrollmentId} {
+      allow get: if isValidId(enrollmentId) && (
+        isAdmin() ||
+        (isEmailVerified() && existing().email == request.auth.token.email.lower())
+      );
+
+      allow list: if isAdmin() || (
+        isEmailVerified() && existing().email == request.auth.token.email.lower()
+      );
+
+      allow create: if isAdmin() &&
+        isValidId(enrollmentId) &&
+        isValidEnrollment(incoming()) &&
+        incoming().enrolledBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(enrollmentId) &&
+        isValidEnrollment(incoming()) &&
+        incoming().enrolledBy == existing().enrolledBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'cohort', 'status', 'email', 'updatedAt'])
+        );
+
+      allow delete: if isAdmin() && isValidId(enrollmentId);
+    }
+
+    // --- Collection: admins ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(userId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == userId &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Collection: users & nested progress ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isEmailVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().uid == request.auth.uid &&
+            incoming().email == request.auth.token.email.lower() &&
+            incoming().role == 'admin'
+          ) ||
+          (
+            isOwner(userId) &&
+            incoming().email == request.auth.token.email.lower() &&
+            incoming().role == 'student' &&
+            ('enrollmentId' in incoming()) &&
+            exists(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)) &&
+            get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.email == request.auth.token.email.lower() &&
+            get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.status == 'active'
+          )
+        );
+
+      allow update: if isEmailVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'enrollmentId', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'enrollmentId', 'updatedAt']) &&
+            (
+              existing().role == 'admin' ||
+              (
+                ('enrollmentId' in incoming()) &&
+                exists(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)) &&
+                get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.email == request.auth.token.email.lower() &&
+                get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.status == 'active'
+              )
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Subcollection: student weekly progress
+      match /progress/{weekId} {
+        allow get: if isValidId(userId) && isValidId(weekId) && (
+          isAdmin() || (isOwner(userId) && isEnrolledStudent())
+        );
+
+        allow list: if isValidId(userId) && (
+          isAdmin() || (isOwner(userId) && isEnrolledStudent() && existing().userId == request.auth.uid)
+        );
+
+        allow create: if isValidId(userId) &&
+          isValidId(weekId) &&
+          isValidStudentProgress(incoming()) &&
+          incoming().userId == userId &&
+          incoming().weekId == weekId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/weeks/$(weekId)) &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isEnrolledStudent() &&
+              get(/databases/$(database)/documents/weeks/$(weekId)).data.isPublished == true
+            )
+          );
+
+        allow update: if isValidId(userId) &&
+          isValidId(weekId) &&
+          isValidStudentProgress(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().weekId == existing().weekId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isEnrolledStudent() &&
+              exists(/databases/$(database)/documents/weeks/$(weekId)) &&
+              get(/databases/$(database)/documents/weeks/$(weekId)).data.isPublished == true &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'downloadCount', 'personalNote', 'downloadedAt', 'completedAt', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(weekId);
+      }
+    }
+
+    // --- Collection: weeks & nested binary chunks ---
+    match /weeks/{weekId} {
+      allow get: if isValidId(weekId) && (
+        isAdmin() ||
+        (isEnrolledStudent() && existing().isPublished == true)
+      );
+
+      allow list: if isAdmin() || (
+        isEnrolledStudent() && existing().isPublished == true
+      );
+
+      allow create: if isAdmin() &&
+        isValidId(weekId) &&
+        isValidWeekModule(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(weekId) &&
+        isValidWeekModule(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Edit metadata, lesson note, publish state, or replace workbook file
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'weekNumber', 'title', 'description', 'lessonNote',
+            'fileName', 'fileSize', 'mimeType', 'sheetNames',
+            'chunkCount', 'isPublished', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isAdmin() && isValidId(weekId);
+
+      // Subcollection: Excel binary chunks (Master Gate to parent week)
+      match /chunks/{chunkId} {
+        allow get: if isValidId(weekId) && isValidId(chunkId) && (
+          isAdmin() ||
+          (
+            isEnrolledStudent() &&
+            exists(/databases/$(database)/documents/weeks/$(weekId)) &&
+            get(/databases/$(database)/documents/weeks/$(weekId)).data.isPublished == true
+          )
+        );
+
+        allow list: if isValidId(weekId) && (
+          isAdmin() ||
+          (
+            isEnrolledStudent() &&
+            exists(/databases/$(database)/documents/weeks/$(weekId)) &&
+            get(/databases/$(database)/documents/weeks/$(weekId)).data.isPublished == true
+          )
+        );
+
+        allow create: if isAdmin() &&
+          isValidId(weekId) &&
+          isValidId(chunkId) &&
+          isValidFileChunk(incoming()) &&
+          incoming().weekId == weekId &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/weeks/$(weekId));
+
+        allow update: if isAdmin() &&
+          isValidId(weekId) &&
+          isValidId(chunkId) &&
+          isValidFileChunk(incoming()) &&
+          incoming().weekId == existing().weekId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['chunkIndex', 'data']);
+
+        allow delete: if isAdmin() && isValidId(weekId) && isValidId(chunkId);
+      }
+    }
+  }
+}
